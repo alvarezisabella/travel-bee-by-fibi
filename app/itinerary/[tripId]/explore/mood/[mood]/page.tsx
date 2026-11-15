@@ -1,7 +1,7 @@
 
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { useParams, useRouter } from "next/navigation"
 import {
   ArrowLeft,
@@ -21,6 +21,8 @@ import {
   Ticket,
   Utensils,
   X,
+  Home,
+  Bookmark,
 } from "lucide-react"
 
 import { createClient } from "@/lib/supabase/client"
@@ -36,6 +38,7 @@ import {
   travelMoods,
   type MoodExploreCategory,
 } from "../moodConfig"
+import { BookmarkCard } from "@/app/itinerary/components/BookmarkCard"
 
 type MoodTab = MoodExploreCategory | "All"
 type MoodSort = "recommended" | "rating" | "price-low" | "price-high"
@@ -92,6 +95,38 @@ export default function MoodDiscoveryPage() {
     addBookmark,
     removeBookmark,
   } = useBookmarks(tripId)
+
+  const [loadingBookmarks, setLoadingBookmarks] = useState(false)
+  const [bookmarkPanel, setBookmarkPanel] = useState(false)
+  const [savedIdeas, setSavedIdeas] = useState<Widget[]>([])
+
+ const fetchBookmarks = useCallback(async () => {
+    if (!tripId) return
+
+    setLoadingBookmarks(true)
+    try {
+      const res = await fetch(`/api/auth/widgets?itinerary_id=${tripId}`)
+      const data = await res.json()
+      setSavedIdeas(data)
+    } catch (err) {
+      console.error("Failed to fetch bookmarks:", err)
+    } finally {
+      setLoadingBookmarks(false)
+    }
+  }, [tripId])
+
+  useEffect(() => { fetchBookmarks() }, [fetchBookmarks])
+
+  useEffect(() => {
+    function onWidgetBookmarked() { fetchBookmarks() }
+    window.addEventListener('widget-bookmarked', onWidgetBookmarked)
+    return () => window.removeEventListener('widget-bookmarked', onWidgetBookmarked)
+  }, [fetchBookmarks])
+
+  async function handleDeleteWidget(ideaId: string) {
+    await fetch(`/api/auth/widgets?id=${ideaId}`, { method: 'DELETE' })
+    setSavedIdeas(prev => prev.filter(i => i.id !== ideaId))
+  }
 
   // Hooks are unconditional. Only the visible category (or all four for
   // the All tab) makes a request; other category searches are disabled.
@@ -326,24 +361,48 @@ export default function MoodDiscoveryPage() {
   return (
     <main className="min-h-screen bg-[#fffdf9] text-slate-900">
       {/* Navigation */}
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
+      <div className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex w-full max-w-[1800px] items-center gap-4 px-5 py-5 sm:px-8 lg:px-10">
           <button
+            type="button"
             onClick={() => router.push(`${base}/moods`)}
-            className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-600 hover:text-slate-950"
+            className="inline-flex cursor-pointer items-center gap-2 rounded-full px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
           >
             <ArrowLeft className="h-4 w-4" />
-            All travel moods
+            All Travel Moods
           </button>
 
-          <button
-            onClick={() => router.push(base)}
-            className="text-sm font-semibold text-amber-700 hover:text-amber-900"
-          >
-            Back to Explore
-          </button>
+          <span className="h-6 w-px bg-slate-200" />
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => router.push(base)}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-full px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+            >
+              <Home className="h-4 w-4" />
+              Back to Explore
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2 text-sm font-semibold text-slate-600 justify-end ml-auto">
+            <button
+              type="button"
+              onClick={() => setBookmarkPanel(true)}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-full px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+            >
+              <Bookmark className="h-4 w-4" />
+              Saved ideas
+              {savedIdeas.length > 0 && (
+                <span className="rounded-full bg-amber-400 px-2 py-0.5 text-xs font-bold text-slate-950">
+                  {savedIdeas.length}
+                </span>
+              )}
+            </button>
+          </div>
+
         </div>
-      </header>
+      </div>
 
       {/* Hero */}
       <section className="relative isolate min-h-[390px] overflow-hidden bg-slate-900">
@@ -866,6 +925,69 @@ export default function MoodDiscoveryPage() {
           >
             <X className="h-4 w-4" />
           </button>
+        </div>
+      )}
+
+      {bookmarkPanel && (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          <div className="absolute inset-0 bg-black/30" onClick={() => setBookmarkPanel(false)} />
+          <div className="relative z-10 flex h-full w-full max-w-sm flex-col overflow-y-auto bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
+              <div className="flex items-center gap-2">
+                <Bookmark size={18} className="text-gray-700" />
+                <h2 className="text-base font-semibold text-gray-900">Saved ideas</h2>
+              </div>
+              <button
+                onClick={() => setBookmarkPanel(false)}
+                aria-label="Close saved ideas"
+                className="cursor-pointer text-gray-400 transition hover:text-gray-600"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="flex flex-1 flex-col gap-5 p-4">
+              {loadingBookmarks ? (
+                <div className="mt-8 flex items-center justify-center">
+                  <Loader2 size={20} className="animate-spin text-gray-400" />
+                </div>
+              ) : savedIdeas.length === 0 ? (
+                <p className="mt-8 text-center text-sm text-gray-400">No saved ideas yet.</p>
+              ) : (
+                days.map((day, index) => {
+                  const ideas = savedIdeas.filter((i) => i.day === day.date)
+                  if (ideas.length === 0) return null
+                  return (
+                    <div key={day.id}>
+                      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-400">
+                        Day {index + 1}
+                        {day.date &&
+                          ` · ${new Date(day.date + "T00:00:00").toLocaleDateString("en-US", {
+                            month: "short",
+                            day: "numeric",
+                          })}`}
+                      </h3>
+                      <div className="flex flex-col gap-3">
+                        {ideas.map((idea) => (
+                          <BookmarkCard
+                            key={idea.id}
+                            idea={idea}
+                            tripId={tripId}
+                            days={days}
+                            onAdded={() => {
+                              setBookmarkPanel(false)
+                              router.refresh()
+                            }}
+                            onDelete={() => handleDeleteWidget(idea.id)}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )
+                })
+              )}
+            </div>
+          </div>
         </div>
       )}
     </main>
