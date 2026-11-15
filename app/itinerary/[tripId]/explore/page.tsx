@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useRef, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback } from "react"
 import {
   BedDouble,
   CarFront,
@@ -9,15 +9,12 @@ import {
   Heart,
   MapPin,
   Search,
-  Sparkles,
   Star,
   Ticket,
   Utensils,
-  Check,
   X,
   ArrowLeft,
   ArrowRight,
-  Compass,
   Loader2,
   Bookmark,
 } from "lucide-react"
@@ -25,7 +22,7 @@ import {
   useParams,
   useRouter,
 } from "next/navigation"
-import type { Trip, Widget } from "@/app/itinerary/types/types"
+import type { Widget } from "@/app/itinerary/types/types"
 import type { Day } from "@/app/itinerary/day"
 import TripInfoBar, {
   type ExploreCategory,
@@ -35,6 +32,7 @@ import { useTripDays } from "./components/useTripDays"
 import { useBookmarks } from "@/app/itinerary/components/useBookmarks"
 import { saveExploreSelection } from "./exploreSelection"
 import { getFeaturedTravelMoods } from "./mood/moodConfig"
+import BookmarkCalendarModal from "@/app/itinerary/components/BookmarkCalendarModal"
 import { BookmarkCard } from "../../components/BookmarkCard"
 
 const CARD_GRID =
@@ -192,127 +190,20 @@ function ResultCard({
   )
 }
 
-function BookmarkToast({
-  dayLabel,
-  onChange,
-  onDismiss,
-}: {
-  dayLabel: string
-  onChange: () => void
-  onDismiss: () => void
-}) {
-  return (
-    <div className="fixed bottom-5 left-5 z-50 flex items-center gap-3 rounded-xl bg-slate-900 px-4 py-3 text-sm text-white shadow-lg">
-      <Check className="h-4 w-4 flex-shrink-0 text-amber-400" />
-      <span>Saved to {dayLabel}</span>
-      <button
-        onClick={onChange}
-        className="cursor-pointer font-semibold text-amber-400 underline-offset-2 hover:underline"
-      >
-        Change
-      </button>
-      <button onClick={onDismiss} className="cursor-pointer text-slate-400 hover:text-white">
-        <X className="h-3.5 w-3.5" />
-      </button>
-    </div>
-  )
-}
-
-function ChangeDayModal({
-  widget,
-  days,
-  currentDayId,
-  onClose,
-  onConfirm,
-}: {
-  widget: Widget
-  days: Day[]
-  currentDayId?: string
-  onClose: () => void
-  onConfirm: (day: Day) => void
-}) {
-  const [selectedDay, setSelectedDay] = useState<Day | null>(
-    days.find((d) => d.id === currentDayId) ?? null,
-  )
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
-    >
-      <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
-        <div className="mb-4 flex items-start justify-between gap-3">
-          <h3 className="text-base font-semibold text-slate-900">Save "{widget.title}" to</h3>
-          <button onClick={onClose} className="cursor-pointer text-slate-400 hover:text-slate-600">
-            <X size={18} />
-          </button>
-        </div>
-
-        <div className="flex gap-3">
-          {widget.image_url && (
-            <img
-              src={widget.image_url}
-              alt={widget.title}
-              className="h-20 w-20 flex-shrink-0 rounded-lg object-cover"
-            />
-          )}
-
-          <div className="flex max-h-48 flex-1 flex-col gap-2 overflow-y-auto pr-1">
-            {days.map((day, index) => (
-              <button
-                key={day.id}
-                onClick={() => setSelectedDay(day)}
-                className={`flex cursor-pointer items-center justify-between rounded-lg border px-3 py-2 text-sm transition ${
-                  selectedDay?.id === day.id
-                    ? "border-amber-400 bg-amber-50 text-slate-900"
-                    : "border-slate-200 text-slate-600 hover:border-amber-200"
-                }`}
-              >
-                <span className="font-medium">Day {index + 1}</span>
-                {day.date && (
-                  <span className="text-xs text-slate-400">
-                    {new Date(day.date + "T00:00:00").toLocaleDateString("en-US", {
-                      month: "short",
-                      day: "numeric",
-                    })}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <button
-          onClick={() => selectedDay && onConfirm(selectedDay)}
-          disabled={!selectedDay}
-          className="mt-4 w-full cursor-pointer rounded-xl bg-amber-400 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          Save
-        </button>
-      </div>
-    </div>
-  )
-}
-
 export default function ExploreTripPage() {
   const params = useParams<{ tripId: string }>()
   const router = useRouter()
   const tripId = params.tripId
 
-  if (!tripId) return null
-
   const [activeTab, setActiveTab] = useState<ExploreCategory>("All")
 
   const { days } = useTripDays(tripId)
-  const { isBookmarked, addBookmark, removeBookmark, changeBookmarkDay } = useBookmarks(tripId)
+  const { isBookmarked, addBookmark, removeBookmark } = useBookmarks(tripId)
   const [loadingBookmarks, setLoadingBookmarks] = useState(false)
   const [bookmarkPanel, setBookmarkPanel] = useState(false)
   const [savedIdeas, setSavedIdeas] = useState<Widget[]>([])
 
-  const [toast, setToast] = useState<{ widget: Widget; day: Day } | null>(null)
-  const [changeModalWidget, setChangeModalWidget] = useState<Widget | null>(null)
+  const [pendingWidget, setPendingWidget] = useState<Widget | null>(null)
 
   const [query, setQuery] = useState("")
   const [submittedQuery, setSubmittedQuery] = useState("")
@@ -338,21 +229,16 @@ export default function ExploreTripPage() {
   function handleHeartClick(widget: Widget) {
     if (isBookmarked(widget.title, widget.location)) {
       removeBookmark(widget)
-      if (toast?.widget.id === widget.id) setToast(null)
       return
     }
     if (days.length === 0) return
-    const defaultDay = days[0]
-    if (!defaultDay.date) return
-    addBookmark(widget, defaultDay.date)
-    setToast({ widget, day: defaultDay })
+    setPendingWidget(widget) // open the calendar instead of auto-saving
   }
 
-  function handleConfirmDayChange(day: Day) {
-    if (!changeModalWidget || !day.date) return
-    changeBookmarkDay(changeModalWidget, day.date)
-    setToast({ widget: changeModalWidget, day })
-    setChangeModalWidget(null)
+  function handleConfirmBookmark(day: Day) {
+    if (!pendingWidget || !day.date) return
+    addBookmark(pendingWidget, day.date)
+    setPendingWidget(null)
   }
 
   const fetchBookmarks = useCallback(async () => {
@@ -382,6 +268,9 @@ export default function ExploreTripPage() {
     await fetch(`/api/auth/widgets?id=${ideaId}`, { method: 'DELETE' })
     setSavedIdeas(prev => prev.filter(i => i.id !== ideaId))
   }
+
+  // Early return now sits below every hook call (rules of hooks)
+  if (!tripId) return null
 
   const sections: Array<{
     category: Exclude<ExploreCategory, "All">
@@ -722,24 +611,12 @@ export default function ExploreTripPage() {
         )}
       </div>
 
-      {toast && (
-        <BookmarkToast
-          dayLabel={`Day ${days.findIndex((d) => d.id === toast.day.id) + 1}`}
-          onChange={() => {
-            setChangeModalWidget(toast.widget)
-            setToast(null)
-          }}
-          onDismiss={() => setToast(null)}
-        />
-      )}
-
-      {changeModalWidget && (
-        <ChangeDayModal
-          widget={changeModalWidget}
+      {pendingWidget && (
+        <BookmarkCalendarModal
+          widget={pendingWidget}
           days={days}
-          currentDayId={toast?.widget.id === changeModalWidget.id ? toast.day.id : undefined}
-          onClose={() => setChangeModalWidget(null)}
-          onConfirm={handleConfirmDayChange}
+          onClose={() => setPendingWidget(null)}
+          onConfirm={handleConfirmBookmark}
         />
       )}
 

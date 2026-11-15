@@ -1,4 +1,3 @@
-
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
@@ -9,8 +8,6 @@ import {
   BedDouble,
   CarFront,
   Check,
-  ChevronDown,
-  Heart,
   Loader2,
   Search,
   Sparkles,
@@ -29,6 +26,7 @@ import { createClient } from "@/lib/supabase/client"
 import ExploreMapPanel from "../../components/ExploreMapPanel"
 import ExploreResultCard from "../../components/ExploreResultCard"
 import type { Widget } from "@/app/itinerary/types/types"
+import type { Day } from "@/app/itinerary/day"
 import { useExploreSearch } from "../../useExploreSearch"
 import { useTripDays } from "../../components/useTripDays"
 import { useBookmarks } from "@/app/itinerary/components/useBookmarks"
@@ -38,6 +36,7 @@ import {
   travelMoods,
   type MoodExploreCategory,
 } from "../moodConfig"
+import BookmarkCalendarModal from "@/app/itinerary/components/BookmarkCalendarModal"
 import { BookmarkCard } from "@/app/itinerary/components/BookmarkCard"
 
 type MoodTab = MoodExploreCategory | "All"
@@ -82,13 +81,14 @@ export default function MoodDiscoveryPage() {
   const [submittedSearch, setSubmittedSearch] = useState("")
   const [visibleCount, setVisibleCount] = useState(12)
 
+  // The widget currently waiting to be saved (opens the calendar picker)
   const [selectedWidget, setSelectedWidget] =
     useState<Widget | null>(null)
 
-  const [selectedDay, setSelectedDay] = useState("")
   const [notification, setNotification] = useState("")
 
   const { days } = useTripDays(tripId)
+  const hasDatedDays = days.some((day) => day.date)
 
   const {
     isBookmarked,
@@ -265,10 +265,6 @@ export default function MoodDiscoveryPage() {
       .slice(0, 3)
   }, [mood])
 
-  useEffect(() => {
-    setSelectedDay(days.find((day) => day.date)?.date ?? "")
-  }, [days])
-
   function changeCategory(next: MoodTab) {
     setCategory(next)
     setSearchInput("")
@@ -317,14 +313,12 @@ export default function MoodDiscoveryPage() {
     setSelectedWidget(widget)
   }
 
-  function confirmBookmark() {
-    if (!selectedWidget || !selectedDay) return
+  function confirmBookmark(day: Day) {
+    if (!selectedWidget || !day.date) return
 
-    addBookmark(selectedWidget, selectedDay)
+    addBookmark(selectedWidget, day.date)
 
-    const chosenDay = days.findIndex(
-      (day) => day.date === selectedDay,
-    )
+    const chosenDay = days.findIndex((d) => d.id === day.id)
 
     setNotification(
       `Saved ${selectedWidget.title} to Day ${chosenDay + 1}.`,
@@ -808,8 +802,18 @@ export default function MoodDiscoveryPage() {
         </div>
       </section>
 
-      {/* Bookmark Modal */}
-      {selectedWidget && (
+      {/* Bookmark calendar picker (trip has dated days) */}
+      {selectedWidget && hasDatedDays && (
+        <BookmarkCalendarModal
+          widget={selectedWidget}
+          days={days}
+          onClose={() => setSelectedWidget(null)}
+          onConfirm={confirmBookmark}
+        />
+      )}
+
+      {/* Fallback when the trip has no dates yet */}
+      {selectedWidget && !hasDatedDays && (
         <div
           role="presentation"
           onClick={(event) => {
@@ -845,65 +849,21 @@ export default function MoodDiscoveryPage() {
               </button>
             </div>
 
-            {days.length > 0 ? (
-              <>
-                <label className="mt-6 block text-sm font-semibold">
-                  Choose a trip day
-                </label>
+            <div className="mt-6">
+              <p className="text-sm text-slate-500">
+                Add dates to your trip before saving
+                experiences to a specific day.
+              </p>
 
-                <div className="relative mt-2">
-                  <select
-                    value={selectedDay}
-                    onChange={(event) =>
-                      setSelectedDay(event.target.value)
-                    }
-                    className="w-full appearance-none rounded-xl border border-slate-200 bg-white px-4 py-3 pr-10 text-sm outline-none focus:border-amber-400"
-                  >
-                    <option value="">
-                      Select a day
-                    </option>
-
-                    {days.map((day, index) => (
-                      <option
-                        key={day.id}
-                        value={day.date ?? ""}
-                        disabled={!day.date}
-                      >
-                        Day {index + 1}
-                        {day.date ? ` - ${day.date}` : ""}
-                      </option>
-                    ))}
-                  </select>
-
-                  <ChevronDown className="pointer-events-none absolute right-3 top-3.5 h-4 w-4 text-slate-400" />
-                </div>
-
-                <button
-                  onClick={confirmBookmark}
-                  disabled={!selectedDay}
-                  className="mt-5 flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-amber-400 py-3 text-sm font-bold text-slate-950 hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  <Heart className="h-4 w-4" />
-                  Save experience
-                </button>
-              </>
-            ) : (
-              <div className="mt-6">
-                <p className="text-sm text-slate-500">
-                  Add dates to your trip before saving
-                  experiences to a specific day.
-                </p>
-
-                <button
-                  onClick={() =>
-                    router.push(`/itinerary/${tripId}/hub`)
-                  }
-                  className="mt-5 w-full rounded-xl bg-amber-400 py-3 text-sm font-bold"
-                >
-                  Go to Trip Hub
-                </button>
-              </div>
-            )}
+              <button
+                onClick={() =>
+                  router.push(`/itinerary/${tripId}/hub`)
+                }
+                className="mt-5 w-full cursor-pointer rounded-xl bg-amber-400 py-3 text-sm font-bold"
+              >
+                Go to Trip Hub
+              </button>
+            </div>
           </div>
         </div>
       )}
