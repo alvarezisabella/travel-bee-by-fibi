@@ -69,8 +69,10 @@ export default async function ProfileHeader() {
         <div className="flex justify-center sm:justify-end">
           <ProfileForm
             userId={user?.id ?? ""}
+            email={user?.email ?? null}
             currentFirstName={profile?.first_name ?? null}
             currentLastName={profile?.last_name ?? null}
+            currentUsername={profile?.username ?? null}
             currentAvatarUrl={profile?.avatar_url ?? null}
           />
         </div>
