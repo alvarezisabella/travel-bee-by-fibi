@@ -1,16 +1,14 @@
 "use client"
 
 import {
-  MapPin, Calendar, Users, List, CalendarDays, Map, Bookmark, FileText,
-  X, Copy, Check, Loader2, UserPlus, MoveLeft, Compass, BedDouble
+  MapPin, Calendar, Users, List, CalendarDays, Map, FileText,
+  Loader2, MoveLeft, BedDouble
 } from "lucide-react"
-import { Trip, Widget } from "../types/types"
-import { useState, useRef, useEffect, useCallback } from "react"
+import { Trip } from "../types/types"
+import { useState, useRef, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import LocationSearch from "./LocationSearch"
 import { createClient } from "@/lib/supabase/client"
-import { downloadICS } from "@/lib/ics"
-import { BookmarkCard } from "./BookmarkCard"
 import DocumentsPanel from "./DocumentsPanel"
 import TripList from "./TripCard"
 import dynamic from "next/dynamic"
@@ -21,8 +19,6 @@ const CaliforniaMap = dynamic(() => import("@/app/map/map_view"), { ssr: false }
 interface Props {
   trip: Trip
 }
-
-type InviteTab = "link" | "email" | "travelers"
 
 export function BackButton({ message, route }: { message: string; route: string }) {
   return (
@@ -204,36 +200,6 @@ export default function TripHeader({ trip }: Props) {
   const [dateError, setDateError]             = useState<string | null>(null)
   const [startForwardConflict, setStartForwardConflict] = useState<{ newStart: string; suggestedEnd: string } | null>(null)
 
-  const [loadingBookmarks, setLoadingBookmarks] = useState(false)
-  const [bookmarkPanel, setBookmarkPanel]       = useState(false)
-  const [savedIdeas, setSavedIdeas]             = useState<Widget[]>([])
-
-  const fetchBookmarks = useCallback(async () => {
-    setLoadingBookmarks(true)
-    try {
-      const res = await fetch(`/api/auth/widgets?itinerary_id=${trip.id}`)
-      const data = await res.json()
-      setSavedIdeas(data)
-    } catch (err) {
-      console.error("Failed to fetch bookmarks:", err)
-    } finally {
-      setLoadingBookmarks(false)
-    }
-  }, [trip.id])
-
-  useEffect(() => { fetchBookmarks() }, [fetchBookmarks])
-
-  useEffect(() => {
-    function onWidgetBookmarked() { fetchBookmarks() }
-    window.addEventListener('widget-bookmarked', onWidgetBookmarked)
-    return () => window.removeEventListener('widget-bookmarked', onWidgetBookmarked)
-  }, [fetchBookmarks])
-
-  async function handleDeleteWidget(ideaId: string) {
-    await fetch(`/api/auth/widgets?id=${ideaId}`, { method: 'DELETE' })
-    setSavedIdeas(prev => prev.filter(i => i.id !== ideaId))
-  }
-
   const saveLocation = async (location: string, coords?: { lat: number; lng: number }) => {
     const res = await fetch('/api/auth/itinerary', {
       method: 'PUT',
@@ -328,81 +294,6 @@ export default function TripHeader({ trip }: Props) {
       setUploading(false)
     }
   }
-
-  const [showClearModal, setShowClearModal] = useState(false)
-  const [clearing, setClearing]             = useState(false)
-
-  const handleClearItinerary = async () => {
-    setClearing(true)
-    try {
-      await fetch('/api/auth/event/clear', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ itinerary_id: trip.id }) })
-      await fetch('/api/auth/itinerary', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: trip.id, title: 'New Trip', location: null, lat: null, lng: null, start_date: null, end_date: null, cover_photo_url: null, stay_location: null, stay_lat: null, stay_lng: null, travel_mood: null, num_travelers: null }) })
-      setShowClearModal(false)
-      window.location.reload()
-    } catch (err) {
-      console.error("Failed to clear itinerary:", err)
-    } finally {
-      setClearing(false)
-    }
-  }
-
-  const [inviteModal, setInviteModal] = useState(false)
-  const [inviteTab, setInviteTab]     = useState<InviteTab>("link")
-  const [emailInput, setEmailInput]   = useState("")
-  const [sentInvites, setSentInvites] = useState<string[]>([])
-  const [copied, setCopied]           = useState(false)
-  const [travelers, setTravelers]     = useState(trip.travelers)
-  const [travelerToRemove, setTravelerToRemove] = useState<{ id: string; name: string } | null>(null)
-
-  const shareLink = `${process.env.NEXT_PUBLIC_SITE_URL}/accept-invite?tripId=${trip.id}`
-
-  const handleCopyLink = () => {
-    navigator.clipboard?.writeText(shareLink)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
-  }
-
-  const handleSendInvite = async () => {
-    if (!emailInput) return
-    try {
-      const res = await fetch("/api/invite", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: emailInput, tripId: trip.id, inviterId: trip.travelers.find(t => t.role === "owner")?.id }),
-      })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error)
-      setSentInvites(prev => [...prev, emailInput])
-      setEmailInput("")
-    } catch (err) {
-      console.error(err)
-      alert("Failed to send invite")
-    }
-  }
-
-  const handleRemoveTraveler = async (id: string) => {
-    const prevTravelers = travelers
-    setTravelers(prev => prev.filter(t => t.id !== id))
-    try {
-      const res = await fetch('/api/auth/itineraryMembers', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, itinerary_id: trip.id }),
-      })
-      if (!res.ok) throw new Error((await res.json()).error)
-      router.refresh()
-    } catch (err) {
-      console.error(err)
-      setTravelers(prevTravelers)
-    }
-  }
-
-  const confirmRemoveTraveler = () => {
-  if (travelerToRemove) {
-    handleRemoveTraveler(travelerToRemove.id)
-    setTravelerToRemove(null)
-  }
-}
 
   return (
     <div>
@@ -505,215 +396,10 @@ export default function TripHeader({ trip }: Props) {
                 <button title="Calendar View" onClick={() => { setCalendar(true); setList(false); setMap(false); setDocuments(false) }} className="cursor-pointer hover:text-black transition"><CalendarDays size={20} /></button>
                 <button title="Map View" onClick={() => { setMap(true); setList(false); setCalendar(false); setDocuments(false) }} className="cursor-pointer hover:text-black transition"><Map size={20} /></button>
                 <button title="Documents" onClick={() => { setDocuments(true); setList(false); setMap(false); setCalendar(false) }} className="cursor-pointer hover:text-black transition"><FileText size={20} /></button>
-                <button title="Bookmarks" onClick={() => { setBookmarkPanel(true); fetchBookmarks() }} className="cursor-pointer hover:text-black transition relative"><Bookmark size={20} /></button>
               </div>
-            </div>
-
-            {/* Right: action buttons — stacks on mobile, row on desktop */}
-            <div className="flex flex-col gap-2 items-start sm:items-end shrink-0">
-              <div className="flex flex-wrap gap-2">
-                <Link
-                  href={`/itinerary/${trip.id}/explore`}
-                  className="flex items-center gap-2 bg-white hover:bg-yellow-50 border border-yellow-400 px-3 sm:px-4 py-2 rounded-full text-sm font-medium text-gray-700 hover:text-gray-900 transition-all"
-                >
-                  <Compass size={16} />
-                  <span>Explore</span>
-                </Link>
-                <button
-                  onClick={() => { setInviteModal(true); setInviteTab("link") }}
-                  className="flex items-center gap-2 bg-gradient-to-r from-yellow-300 to-yellow-500 hover:from-yellow-400 hover:to-yellow-600 border border-yellow-400 px-3 sm:px-4 py-2 rounded-full text-sm font-medium text-gray-700 hover:text-gray-900 transition-all cursor-pointer"
-                >
-                  <UserPlus size={16} />
-                  <span className="hidden sm:inline">Invite Friends</span>
-                  <span className="sm:hidden">Invite</span>
-                </button>
-                <button
-                  onClick={() => downloadICS(trip)}
-                  className="flex items-center gap-2 bg-gradient-to-r from-yellow-300 to-yellow-500 hover:from-yellow-400 hover:to-yellow-600 border border-yellow-400 px-3 sm:px-4 py-2 rounded-full text-sm font-medium text-gray-700 hover:text-gray-900 transition-all cursor-pointer"
-                >
-                  <Calendar size={16} />
-                  <span className="hidden sm:inline">Save to Calendar</span>
-                  <span className="sm:hidden">Export</span>
-                </button>
-              </div>
-              <button
-                onClick={() => setShowClearModal(true)}
-                className="text-xs text-red-400 hover:text-red-600 hover:bg-red-50 border border-red-200 hover:border-red-300 px-3 py-1.5 rounded-full transition-all cursor-pointer"
-              >
-                Clear Itinerary
-              </button>
             </div>
           </div>
         </div>
-
-        {/* BOOKMARKS SIDE PANEL */}
-        {bookmarkPanel && (
-          <div className="fixed inset-0 z-50 flex justify-end">
-            <div className="absolute inset-0 bg-black/30" onClick={() => setBookmarkPanel(false)} />
-            <div className="relative z-10 w-full max-w-sm bg-white h-full shadow-2xl flex flex-col overflow-y-auto">
-              <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
-                <div className="flex items-center gap-2">
-                  <Bookmark size={18} className="text-gray-700" />
-                  <h2 className="text-base font-semibold text-gray-900">Saved ideas</h2>
-                </div>
-                <button onClick={() => setBookmarkPanel(false)} className="text-gray-400 hover:text-gray-600 transition cursor-pointer"><X size={20} /></button>
-              </div>
-                <div className="flex-1 p-4 flex flex-col gap-5">
-                  {loadingBookmarks ? (
-                    <div className="flex items-center justify-center mt-8"><Loader2 size={20} className="animate-spin text-gray-400" /></div>
-                  ) : savedIdeas.length === 0 ? (
-                    <p className="text-sm text-gray-400 text-center mt-8">No saved ideas yet.</p>
-                  ) : (
-                    trip.days.map((day, index) => {
-                      const ideas = savedIdeas.filter(i => i.day === day.date)
-                      if (ideas.length === 0) return null
-                      return (
-                        <div key={day.id}>
-                          <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">
-                            Day {index + 1}
-                            {day.date && ` · ${new Date(day.date + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })}`}
-                          </h3>
-                          <div className="flex flex-col gap-3">
-                            {ideas.map(idea => (
-                              <BookmarkCard key={idea.id} idea={idea} tripId={trip.id} days={trip.days}
-                                onAdded={() => { setBookmarkPanel(false); router.refresh() }}
-                                onDelete={() => handleDeleteWidget(idea.id)} />
-                            ))}
-                          </div>
-                        </div>
-                      )
-                    })
-                  )}
-                </div>
-            </div>
-          </div>
-        )}
-
-        {/* INVITE MODAL */}
-        {inviteModal && (
-          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 px-4" onClick={e => { if (e.target === e.currentTarget) setInviteModal(false) }}>
-            <div className="bg-white rounded-t-2xl sm:rounded-2xl shadow-xl w-full max-w-md p-6 flex flex-col gap-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-lg font-semibold text-gray-900">Invite Friends</h2>
-                <button onClick={() => setInviteModal(false)} className="text-gray-400 hover:text-gray-600 cursor-pointer"><X size={20} /></button>
-              </div>
-              <div className="flex border-b border-gray-200">
-                {(["link", "email", "travelers"] as InviteTab[]).map(tab => (
-                  <button key={tab} onClick={() => setInviteTab(tab)}
-                    className={`px-3 sm:px-4 py-2 text-sm font-medium capitalize border-b-2 -mb-px transition-all cursor-pointer ${inviteTab === tab ? "border-yellow-400 text-gray-900" : "border-transparent text-gray-400 hover:text-gray-600"}`}>
-                    {tab === "link" ? "Share Link" : tab === "email" ? "Send Invite" : "Travelers"}
-                  </button>
-                ))}
-              </div>
-
-              {inviteTab === "link" && (
-                <div className="flex flex-col gap-3">
-                  <p className="text-sm text-gray-500">Share this link to invite friends to your trip:</p>
-                  <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5">
-                    <span className="flex-1 text-sm text-gray-600 truncate">{shareLink}</span>
-                    <button onClick={handleCopyLink}
-                      className={`flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-lg transition-all cursor-pointer ${copied ? "bg-green-100 text-green-700" : "bg-yellow-400 hover:bg-yellow-500 text-gray-900"}`}>
-                      {copied ? <><Check size={12} /> Copied!</> : <><Copy size={12} /> Copy</>}
-                    </button>
-                  </div>
-                  <p className="text-xs text-gray-400">Anyone with this link can request to join your trip.</p>
-                </div>
-              )}
-
-              {inviteTab === "email" && (
-                <div className="flex flex-col gap-3">
-                  <p className="text-sm text-gray-500">Enter an email address to send an invitation:</p>
-                  <div className="flex gap-2">
-                    <input type="email" placeholder="friend@example.com" value={emailInput} autoFocus
-                      onChange={e => setEmailInput(e.target.value)}
-                      onKeyDown={e => { if (e.key === "Enter") handleSendInvite() }}
-                      className="flex-1 border border-gray-300 rounded-xl px-3 py-2 text-sm outline-none focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100 transition-all" />
-                    <button onClick={handleSendInvite} className="bg-yellow-400 hover:bg-yellow-500 px-4 py-2 rounded-xl text-sm font-medium cursor-pointer">Send</button>
-                  </div>
-                  {sentInvites.length > 0 && (
-                    <div className="flex flex-col gap-2">
-                      <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Sent invites</span>
-                      <div className="flex flex-col gap-1.5 max-h-32 overflow-y-auto">
-                        {sentInvites.map(email => (
-                          <div key={email} className="flex items-center justify-between bg-gray-50 rounded-lg px-3 py-2">
-                            <span className="text-sm text-gray-700">{email}</span>
-                            <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full font-medium">Invited</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {inviteTab === "travelers" && (
-                <div className="flex flex-col gap-3">
-                  <p className="text-sm text-gray-500">People currently on this trip:</p>
-                  <div className="flex flex-col gap-2">
-                    {travelers.map(t => (
-                      <div key={t.id} className="flex items-center gap-3">
-                        {t.avatar_url ? (
-                          <img src={t.avatar_url} alt={t.name} className="w-8 h-8 rounded-full object-cover border border-gray-100" />
-                        ) : (
-                          <div className="w-8 h-8 rounded-full bg-yellow-100 flex items-center justify-center text-sm font-semibold text-yellow-800">{t.name.charAt(0)}</div>
-                        )}
-                        <span className="flex-1 text-sm text-gray-800">
-                          {t.name}
-                          {t.role && <span className="ml-2 text-xs text-gray-400 capitalize">{t.role}</span>}
-                        </span>
-                        {t.role !== "owner" && (
-                          <button
-                            onClick={() => setTravelerToRemove({ id: t.id, name: t.name })}
-                            className="text-gray-300 hover:text-red-400 hover:bg-red-50 p-1 rounded transition-all cursor-pointer"
-                          >
-                            <X size={14} />
-                          </button>
-                        )}
-                      </div>
-                    ))}
-                    {travelers.length === 0 && <p className="text-sm text-gray-400 text-center py-4">No travelers yet.</p>}
-                  </div>
-                </div>
-              )}
-
-              {/* REMOVE TRAVELER CONFIRMATION MODAL */}
-              {travelerToRemove && (
-                <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 px-4" onClick={e => { if (e.target === e.currentTarget) setTravelerToRemove(null) }}>
-                  <div className="bg-white rounded-t-2xl sm:rounded-2xl shadow-xl w-full max-w-sm p-6 flex flex-col gap-4">
-                    <div className="flex flex-col gap-1">
-                      <h2 className="text-lg font-bold text-gray-900">Remove traveler?</h2>
-                      <p className="text-sm text-gray-500">Are you sure you want to remove {travelerToRemove.name} from this trip? This action cannot be undone.</p>
-                    </div>
-                    <div className="flex gap-3">
-                      <button onClick={() => setTravelerToRemove(null)} className="flex-1 py-2.5 text-sm font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-xl transition-all cursor-pointer">Cancel</button>
-                      <button onClick={confirmRemoveTraveler} className="flex-1 py-2.5 text-sm font-semibold text-white bg-red-500 hover:bg-red-600 rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer">
-                        Yes, remove
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* CLEAR CONFIRMATION MODAL */}
-        {showClearModal && (
-          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 px-4" onClick={e => { if (e.target === e.currentTarget) setShowClearModal(false) }}>
-            <div className="bg-white rounded-t-2xl sm:rounded-2xl shadow-xl w-full max-w-sm p-6 flex flex-col gap-4">
-              <div className="flex flex-col gap-1">
-                <h2 className="text-lg font-bold text-gray-900">Clear itinerary?</h2>
-                <p className="text-sm text-gray-500">This will remove all events, dates, location, and the cover photo. This cannot be undone.</p>
-              </div>
-              <div className="flex gap-3">
-                <button onClick={() => setShowClearModal(false)} className="flex-1 py-2.5 text-sm font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-xl transition-all cursor-pointer">Cancel</button>
-                <button onClick={handleClearItinerary} disabled={clearing} className="flex-1 py-2.5 text-sm font-semibold text-white bg-red-500 hover:bg-red-600 rounded-xl transition-all disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer">
-                  {clearing ? <><Loader2 size={14} className="animate-spin" /> Clearing...</> : "Yes, clear it"}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
 
         {/* START FORWARD CONFIRMATION MODAL */}
         {startForwardConflict && (
