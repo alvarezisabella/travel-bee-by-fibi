@@ -70,7 +70,7 @@ export default function CaliforniaMap({ days }: MapProps) {
       >
         <MapResizer />
         <TileLayer
-          url='https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png'
+          url='https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=cb1_5km2_1_c799a3a24b478b42100c81b8'
           attribution='&copy; OpenStreetMap contributors & CARTO'
         />
 
